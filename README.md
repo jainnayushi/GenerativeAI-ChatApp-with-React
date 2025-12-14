@@ -1,70 +1,173 @@
-# Getting Started with Create React App
+## 🤖 Generative AI Streaming Chat App with React
+A modern React chat application powered by Google Gemini (GoogleGenerativeAI) with real-time streaming responses, chat-style UI, and auto‑scrolling conversation history.
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+### Basic Setup
+```js
+import { GoogleGenAI } from "@google/genai";
 
-## Available Scripts
+const ai = new GoogleGenAI({ apiKey: "" }); //add key from https://platform.openai.com/api-keys
 
-In the project directory, you can run:
+async function main() {
+  const response = await ai.models.generateContent({
+    model: "gemini-2.5-flash",
+    contents: "Give 7 colors name",
+  });
+  console.log(response.text);
+}
 
-### `npm start`
+main();
+```
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+### ChatApp 2.O Features
+* 💬 ChatGPT-style chat UI
+* ⚡ Streaming responses (typewriter effect)
+* 🧠 Conversation history in memory
+* 🔄 Auto-scroll to latest message
+* ⏳ Loading / typing indicator
+* 🎨 Clean, minimal UI
+* 🚀 Uses Gemini Flash Lite (fast & lightweight)
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+```js
+import { useState, useEffect, useRef } from "react";
+import { GoogleGenerativeAI } from "@google/generative-ai";
 
-### `npm test`
+const genAI = new GoogleGenerativeAI(""); // add key from https://aistudio.google.com/api-keys
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+export default function Chat() {
+  const [messages, setMessages] = useState([
+    { role: "bot", text: "Hello! Ask me anything 😊" }
+  ]);
+  const [input, setInput] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const bottomRef = useRef(null);
 
-### `npm run build`
+  const scrollToBottom = () => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  };
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+  useEffect(() => {
+    scrollToBottom();
+  }, [messages]);
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+  const sendMessage = async () => {
+    if (!input.trim()) return;
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+    const userMessage = { role: "user", text: input };
+    setMessages((m) => [...m, userMessage]);
+    setInput("");
+    setIsLoading(true);
 
-### `npm run eject`
+    try {
+      const model = genAI.getGenerativeModel({
+        model: "gemini-2.5-flash-lite"
+      });
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+      const result = await model.generateContentStream(input);
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+      // streaming text buffer
+      let fullText = "";
+      const botMessage = { role: "bot", text: "" };
+      setMessages((m) => [...m, botMessage]);
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
+      for await (const chunk of result.stream) {
+        const chunkText = chunk.text();
+        fullText += chunkText;
 
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
+        setMessages((prev) =>
+          prev.map((msg, i) =>
+            i === prev.length - 1 ? { ...msg, text: fullText } : msg
+          )
+        );
+      }
 
-## Learn More
+      setIsLoading(false);
+    } catch (err) {
+      setMessages((m) => [
+        ...m,
+        { role: "bot", text: "❌ Error: " + err.message }
+      ]);
+      setIsLoading(false);
+    }
+  };
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+  return (
+    <div
+      style={{
+        height: "100vh",
+        padding: 20,
+        display: "flex",
+        flexDirection: "column",
+        background: "#f0f2f5"
+      }}
+    >
+      <h2 style={{ textAlign: "center" }}>✨ Yushi Gemini Chat</h2>
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+      <div
+        style={{
+          flex: 1,
+          overflowY: "auto",
+          background: "white",
+          padding: 20,
+          borderRadius: 10,
+          boxShadow: "0 0 10px rgba(0,0,0,0.1)"
+        }}
+      >
+        {messages.map((m, index) => (
+          <div
+            key={index}
+            style={{
+              margin: "10px 0",
+              padding: 12,
+              borderRadius: 10,
+              maxWidth: "80%",
+              alignSelf: m.role === "user" ? "flex-end" : "flex-start",
+              background: m.role === "user" ? "#2563eb" : "#e5e5ea",
+              color: m.role === "user" ? "white" : "black"
+            }}
+          >
+            {m.text}
+          </div>
+        ))}
 
-### Code Splitting
+        {isLoading && (
+          <div style={{ padding: 10 }}> ● ● ● Typing…</div>
+        )}
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
+        <div ref={bottomRef} />
+      </div>
 
-### Analyzing the Bundle Size
+      <div style={{ display: "flex", marginTop: 10 }}>
+        <input
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder="Ask something..."
+          style={{
+            flex: 1,
+            padding: "12px 15px",
+            borderRadius: 8,
+            border: "1px solid #ccc",
+            marginRight: 10
+          }}
+        />
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
+        <button
+          onClick={sendMessage}
+          disabled={isLoading}
+          style={{
+            padding: "12px 20px",
+            background: "#2563eb",
+            color: "white",
+            border: "none",
+            borderRadius: 8
+          }}
+        >
+          Send
+        </button>
+      </div>
+    </div>
+  );
+}
 
-### Making a Progressive Web App
+```
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
 
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
